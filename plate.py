@@ -55,10 +55,10 @@ def _strokes(ch, w, h, s):
         "O": [oval],
         "1": [[(w - t, o), (w - t, oh)], [(w - t, top), (0, h - 24 * u)]],
         "2": [_arc(c, top - rx, rx, rx, 180, -35) + [(l, b), (ow, b)]],
-        "3": [[(l, top - 7)] + _arc(c, m + upper, rx, upper, 160, -90) + [(c - 6 * v, m)],
+        "3": [_arc(c, m + upper, rx, upper, 160, -90) + [(c - 6 * v, m)],
               [(c - 6 * v, m)] + _arc(c, b + lower, rx, lower, 90, -160)],
         "4": [[(w - 13 * v, oh), (l, 22 * u), (ow, 22 * u)], [(w - 11 * v, 44 * u), (w - 11 * v, o)]],
-        "5": [[(ow, top), (l + 1, top), (l, m - 2)] + _arc(c, b + 22 * u, rx, 22 * u, 140, -150)],
+        "5": [[(ow, top), (l, top), (l, b + 44 * u)] + _arc(c, b + 22 * u, rx, 22 * u, 90, -150)],
         "6": [_arc(c, b + 22 * u, rx, 22 * u, 180, -180),
               [(l, b + 22 * u), (l, top - rx)] + _arc(c, top - rx, rx, rx, 180, 30)],
         "7": [[(o, top), (r, top), (c - 5 * v, o)]],
@@ -100,7 +100,9 @@ def _glyph(ch, x, y, w, h, s):
     w, h, s = w / k, h / k, STROKE
     lines = [LineString(p).buffer(s / 2, cap_style="flat", join_style="mitre", mitre_limit=2)
              for p in _strokes(ch, w, h, s)]
-    shape = unary_union(lines).intersection(box(0, 0, w, h))
+    shape = unary_union(lines).intersection(box(0, 0, w, h)).simplify(0.01)
+    # strokes that only just touch leave microscopic holes
+    shape = Polygon(shape.exterior, [r for r in shape.interiors if Polygon(r).area > 1])
     return affinity.translate(affinity.scale(shape, k, k, origin=(0, 0)), x, y)
 
 
@@ -161,49 +163,94 @@ def _letter_f(cx, top):
 
 def _department(dept, cx):
     dept = dept.strip().upper()
-    if not re.fullmatch(r"\d{2}|2[AB]|9[78]\d", dept):
+    if not re.fullmatch(r"\d{2}|2[AB]|9[78]\d", dept, re.ASCII):
         raise ValueError("Department is two digits, 2A, 2B, or an overseas code such as 971.")
     w, gap, stroke = (15, 5, 5) if len(dept) == 2 else (11, 3, 4)
     x = cx - (w * len(dept) + gap * (len(dept) - 1)) / 2
     return [_glyph(ch, x + i * (w + gap), 14, w, 32, stroke) for i, ch in enumerate(dept)]
 
 
+MAX_ENTITIES, MAX_OUTLINES = 2000, 500
+
+
+def _paths(entities, depth=0, count=None):
+    """Every outline in the drawing, blocks expanded, with a cap on the work."""
+    count = count if count is not None else [0]
+    for e in entities:
+        count[0] += 1
+        if count[0] > MAX_ENTITIES or depth > 5:
+            raise ValueError("The logo is too complex. Simplify it or explode its blocks.")
+        if e.dxftype() == "INSERT":
+            yield from _paths(e.virtual_entities(), depth + 1, count)
+            continue
+        try:
+            yield ezpath.make_path(e)
+        except TypeError:  # text, dimensions and other non-outlines
+            continue
+
+
+def _outlines(dxf_text):
+    """Closed rings of an uploaded DXF. Segment ends that nearly meet are joined."""
+    doc = ezdxf.read(io.StringIO(dxf_text.replace("\r\n", "\n")))
+    paths = [p for p in _paths(doc.modelspace()) if len(p)]
+    if not paths:
+        return []
+    size = max(ezpath.bbox(paths, fast=True).size)
+    tol = size * 1e-4
+    ends = {}
+
+    def snap(point):
+        i, j = int(point[0] // tol), int(point[1] // tol)
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                near = ends.get((i + di, j + dj))
+                if near and math.dist(near, point) <= tol:
+                    return near
+        ends[i, j] = point
+        return point
+
+    rings, open_ends = [], []
+    for p in paths:
+        # tolerance follows the drawing size, so a huge drawing costs no more than a small one
+        pts = [(v.x, v.y) for v in p.flattening(size / 2000)]
+        pts[0], pts[-1] = snap(pts[0]), snap(pts[-1])
+        (rings if pts[0] == pts[-1] else open_ends).append(LineString(pts))
+    if open_ends:
+        merged = linemerge(open_ends) if len(open_ends) > 1 else open_ends[0]
+        for line in getattr(merged, "geoms", [merged]):
+            if not line.is_closed:
+                raise ValueError("The logo has an open or branching path. Close every outline.")
+            rings.append(line)
+    return rings
+
+
 def _logo(dxf_text, cx, cy):
-    """Closed outlines of an uploaded DXF, fitted into the 39 x 44 logo area."""
+    """An uploaded DXF, fitted into the 39 x 44 logo area."""
     try:
-        doc = ezdxf.read(io.StringIO(dxf_text.replace("\r\n", "\n")))
-    except (OSError, ezdxf.DXFError) as e:
+        rings = _outlines(dxf_text)
+    except ValueError:
+        raise
+    except Exception as e:  # ezdxf fails in many ways on a malformed file
         raise ValueError("The logo is not a readable ASCII DXF file.") from e
-    lines = []
-
-    def walk(entities):
-        for e in entities:
-            if e.dxftype() == "INSERT":
-                walk(e.virtual_entities())
-                continue
-            try:
-                pts = [(v.x, v.y) for v in ezpath.make_path(e).flattening(0.05)]
-            except TypeError:  # text, dimensions and other non-outlines
-                continue
-            if len(pts) > 1:
-                lines.append(LineString(pts))
-
-    walk(doc.modelspace())
+    if len(rings) > MAX_OUTLINES:
+        raise ValueError(f"The logo has more than {MAX_OUTLINES} outlines.")
+    faces = {}
+    for ring in rings:
+        for face in polygonize([ring]):
+            faces[face.normalize().wkb] = face  # an outline drawn twice counts once
     shape = None
-    if lines:
-        merged = linemerge(lines) if len(lines) > 1 else lines[0]
-        rings = getattr(merged, "geoms", [merged])
-        # even-odd fill: an outline inside another one is a hole
-        for ring in rings:
-            for face in polygonize([ring]):
-                shape = face if shape is None else shape.symmetric_difference(face)
+    for face in faces.values():  # even-odd fill: an outline inside another one is a hole
+        shape = face if shape is None else shape.symmetric_difference(face)
     if shape is None or shape.is_empty:
         raise ValueError("The logo has no closed outline.")
     x0, y0, x1, y1 = shape.bounds
     k = min(39 / (x1 - x0), 44 / (y1 - y0))
     shape = affinity.scale(shape, k, k, origin=(x0, y0))
     shape = affinity.translate(shape, cx - (x0 + (x1 - x0) * k / 2), cy - (y0 + (y1 - y0) * k / 2))
-    return list(getattr(shape, "geoms", [shape]))
+    parts = list(getattr(shape, "geoms", [shape]))
+    if any(p.buffer(-0.25).is_empty for p in parts):
+        raise ValueError("The logo has details under 0.5 mm, too small to cut.")
+    return parts
 
 
 def build(reg, dept, *, border=True, kerf=0.0, logo=None):

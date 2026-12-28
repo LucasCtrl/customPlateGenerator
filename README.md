@@ -33,4 +33,4 @@ whole sheet's parts at once and keep their spacing.
 
 - Car format only (520 x 110).
 - Characters are drawn to the decree's sizes but are not the official typeface.
-- Logo upload takes ASCII DXF with closed outlines.
+- Logo upload takes ASCII DXF with closed outlines, at most 500 outlines, no detail under 0.5 mm.

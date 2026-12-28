@@ -20,7 +20,7 @@ def _layers(req):
         raise ValueError("Text fields must be text.")
     try:
         kerf = float(req.get("kerf") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("Kerf must be a number in millimetres.") from None
     colour = text["backplate"] or "white"
     if colour not in BACKPLATES:
@@ -57,6 +57,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(req, dict):
                 raise ValueError("Expected a JSON object.")
             layers, fills = _layers(req)
+        except RecursionError:
+            return self._json(400, {"error": "The request is nested too deeply."})
         except ValueError as e:
             return self._json(400, {"error": str(e)})
         if self.path == "/api/preview":

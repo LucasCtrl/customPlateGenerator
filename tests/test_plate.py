@@ -80,3 +80,81 @@ def test_uploaded_logo_is_scaled_into_39_by_44():
     out = io.StringIO()
     src.write(out)
     assert boxes(build("AB-123-CD", "75", logo=out.getvalue())["logo"]) == [(39, 19.5)]
+
+
+def dxf(draw):
+    doc = ezdxf.new()
+    draw(doc.modelspace(), doc)
+    out = io.StringIO()
+    doc.write(out)
+    return out.getvalue()
+
+
+def square(msp, x=0, y=0, size=100):
+    msp.add_lwpolyline([(x, y), (x + size, y), (x + size, y + size), (x, y + size)], close=True)
+
+
+def logo_parts(draw):
+    return build("AB-123-CD", "75", logo=dxf(draw))["logo"]
+
+
+def test_no_degenerate_outlines_in_any_character():
+    for text, dept in [("AB-CDE-FG", "984"), ("HI-JKL-MN", "13"), ("OP-QRS-TU", "2A"), ("VW-XYZ-01", "2B"),
+                       ("23-456-78", "69"), ("89-888-35", "33")]:
+        for colour, parts in build(text, dept).items():
+            for p in parts:
+                for ring in (p.exterior, *p.interiors):
+                    pts = list(ring.coords)
+                    assert abs(ezdxf.math.area(pts)) > 1, (text, colour)
+                    assert min(ezdxf.math.Vec2(a).distance(b) for a, b in zip(pts, pts[1:])) > 1e-3, (text, colour)
+
+
+def test_logo_of_lines_and_arcs_with_rounding_gaps_is_closed():
+    def draw(msp, doc):
+        msp.add_arc((3.3, 7.1), 5, 0, 180)
+        msp.add_arc((3.3, 7.1), 5, 180, 360)
+        for a, b in [((20, 0), (30, 0)), ((30, 1e-9), (30, 10)), ((30, 10), (20, 10)), ((20, 10), (20, 0))]:
+            msp.add_line(a, b)
+    assert len(logo_parts(draw)) == 2
+
+
+def test_duplicated_logo_outline_counts_once():
+    def draw(msp, doc):
+        square(msp)
+        square(msp)
+    assert len(logo_parts(draw)) == 1
+
+
+def self_block(msp, doc):
+    doc.blocks.new("R").add_blockref("R", (1, 1))
+    msp.add_blockref("R", (0, 0))
+
+
+def open_path(msp, doc):
+    square(msp)
+    msp.add_line((200, 0), (300, 0))
+
+
+def speck(msp, doc):
+    square(msp)
+    square(msp, 200, 0, 0.001)
+
+
+def too_many(msp, doc):
+    for i in range(600):
+        square(msp, i * 2, 0, 1)
+
+
+@pytest.mark.parametrize("logo", [
+    dxf(self_block), dxf(open_path), dxf(speck), dxf(too_many),
+    "0\nSECTION\n2\nENTITIES\n0\nINSERT\n2\nNOPE\n10\n0\n20\n0\n0\nENDSEC\n0\nEOF\n",
+    "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n0\nENDSEC\n0\nEOF\n",
+], ids=["recursive", "open", "speck", "too-many", "missing-block", "bad-header"])
+def test_bad_logo_is_a_value_error(logo):
+    with pytest.raises(ValueError):
+        build("AB-123-CD", "75", logo=logo)
+
+
+def test_huge_circle_logo_is_quick():
+    parts = logo_parts(lambda msp, doc: msp.add_circle((0, 0), 1e12))
+    assert len(parts[0].exterior.coords) < 1000

@@ -45,6 +45,7 @@ def test_download_is_one_dxf_per_colour(url):
 
 @pytest.mark.parametrize("body", [{"registration": "nope", "department": "75"}, b"not json", [1],
                                   GOOD | {"kerf": "abc"}, GOOD | {"kerf": 9}, GOOD | {"registration": 5},
+                                  GOOD | {"department": "\u0667\u0665"}, b'{"kerf":1' + b"0" * 400 + b"}", b"[" * 100000,
                                   GOOD | {"backplate": "pink"}, GOOD | {"logo": "garbage"}])
 def test_bad_input_gets_400_with_a_message(url, body):
     with pytest.raises(urllib.error.HTTPError) as e:
