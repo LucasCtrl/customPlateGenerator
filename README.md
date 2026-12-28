@@ -16,7 +16,7 @@ Either side (blue band and its markings) can be removed, which leaves more room 
 
 ## Output
 
-One DXF per colour (mm, closed polylines), parts in their plate positions.
+One DXF per colour (mm, closed polylines of straight lines and circular arcs), parts in their plate positions.
 
 | File | Parts |
 |---|---|
@@ -54,7 +54,8 @@ The UK registration font, traced from Schedule 4 of
 condensed to the French 39 x 75 mm character size. "0" and "O" are identical, as are "1" and "I".
 Contains public sector information licensed under the
 [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-- Logo upload: SVG, PNG, JPG or DXF, fitted into 39 x 44 mm.
+- Logo upload: SVG, PNG, JPG or DXF, fitted into 39 x 44 mm. Pictures are traced as straight lines
+  and circular arcs.
   - PNG/JPG: reduced to flat areas in material colours (black, white, grey, red, orange, yellow,
     green, blue, purple). Small details are absorbed; "Picture detail" controls how small. The colour
     reaching the corners is treated as background unless you untick that option.

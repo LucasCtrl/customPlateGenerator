@@ -1,7 +1,8 @@
 # customPlateGenerator
 
 `plate.py` geometry, DXF, SVG. `app.py` server. `static/index.html` page. `uk_glyphs.json` traced font.
-`logo.py` DXF, SVG and picture import. `uv run pytest`.
+`logo.py` DXF, SVG and picture import.
+`outline.py` fits lines and arcs. `uv run pytest`.
 
 Decree dimensions live at the top of `plate.py` and in the tests. Test through `build`, `to_dxf`
 and the HTTP routes.

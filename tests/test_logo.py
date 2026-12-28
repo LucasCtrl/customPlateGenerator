@@ -1,9 +1,14 @@
 import io
+import math
 
+import ezdxf
 import pytest
+from ezdxf import bbox as ezbbox
+from ezdxf import path as ezpath
 from PIL import Image, ImageDraw
+from shapely.geometry import LineString
 
-from plate import build
+from plate import build, to_dxf
 
 
 def image(fmt="PNG", background=(0, 0, 0)):
@@ -88,3 +93,56 @@ def test_svg_clones_are_rejected_before_they_can_multiply():
             '</defs><use href="#a7"/></svg>')
     with pytest.raises(ValueError, match="clones"):
         build("AB-123-CD", "67", logo=bomb)
+
+
+def outlines(layers, colour):
+    """[(x, y, bulge)] per DXF outline lying in the logo area."""
+    msp = ezdxf.read(io.StringIO(to_dxf(layers[colour], colour))).modelspace()
+    found = [e.get_points("xyb") for e in msp]
+    return [o for o in found if min(x for x, _, _ in o) > 462 and min(y for _, y, _ in o) > 55]
+
+
+def test_straight_edges_of_a_picture_are_single_lines():
+    layers = build("AB-123-CD", "67", logo=image())
+    band, = outlines(layers, "white")
+    assert len(band) <= 8
+    assert all(len(o) <= 8 for o in outlines(layers, "red"))
+
+
+def test_a_round_shape_in_a_picture_becomes_arcs():
+    im = Image.new("RGB", (400, 400), "white")
+    ImageDraw.Draw(im).ellipse([40, 40, 360, 360], fill=(220, 25, 35))
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    circle, = outlines(build("AB-123-CD", "67", logo=out.getvalue()), "red")
+    assert len(circle) <= 4 and all(abs(b) > 0.1 for _, _, b in circle)
+    points = [v for e in ezpath.make_path(polyline(circle)).flattening(0.01) for v in [e]]
+    xs, ys = [p.x for p in points], [p.y for p in points]
+    assert max(xs) - min(xs) == pytest.approx(39, abs=0.4) and max(ys) - min(ys) == pytest.approx(39, abs=0.4)
+
+
+def polyline(points):
+    return ezdxf.new().modelspace().add_lwpolyline(points, format="xyb", close=True)
+
+
+def test_rounded_corners_are_true_arcs_in_every_dxf():
+    plate, = build("AB-123-CD", "67")["backplate"]
+    msp = ezdxf.read(io.StringIO(to_dxf([plate], "backplate"))).modelspace()
+    points = next(iter(msp)).get_points("xyb")
+    assert len(points) <= 12 and sum(abs(b) > 0.1 for _, _, b in points) == 4
+    box = ezbbox.extents(msp)
+    assert (box.size.x, box.size.y) == (pytest.approx(520, abs=0.05), pytest.approx(120, abs=0.05))
+
+
+@pytest.mark.parametrize("text, dept, two", [("AB-CDE-FG", "984", False), ("HI-JKL-MN", "13", False),
+                                             ("OP-QRS-TU", "2A", False), ("VW-XYZ-01", "2B", False),
+                                             ("23456789", "69", True)])
+def test_fitted_dxf_outlines_match_the_modelled_shapes(text, dept, two):
+    for colour, parts in build(text, dept, two_lines=two, line2="EK" if two else "", kerf=0.15).items():
+        msp = ezdxf.read(io.StringIO(to_dxf(parts, colour))).modelspace()
+        drawn = [LineString([(v.x, v.y) for v in ezpath.make_path(e).flattening(0.005)]) for e in msp]
+        rings = [ring for p in parts for ring in (p.exterior, *p.interiors)]
+        assert len(drawn) == len(rings)
+        for line, ring in zip(drawn, rings):
+            assert math.dist(line.coords[0], line.coords[-1]) < 1e-6, colour
+            assert line.hausdorff_distance(LineString(ring.coords)) < 0.05, colour

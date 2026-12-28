@@ -18,11 +18,13 @@ import re
 from pathlib import Path
 
 import ezdxf
+import shapely
 from shapely import affinity
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 from logo import load as load_logo
+from outline import fit
 
 MIN_WIDTH, MIN_WIDTH_2, MAX_WIDTH, CORNER = 520, 300, 650, 9  # _2: two lines
 LINE_PITCH = 95  # centre to centre of two lines
@@ -33,6 +35,7 @@ BAND_W, BAND_H, BAND_R = 46, 98, 6
 BORDER, PADDING = 11, 6  # edge to band: BORDER with a border, PADDING without
 DEPT_W = 39
 CLEARANCE = 5
+DXF_TOLERANCE = 0.02  # mm the DXF lines and arcs may differ from the modelled outline
 LAYER_ACI = {"backplate": 8, "black": 7, "blue": 5, "yellow": 2, "white": 1, "logo": 3,
              "grey": 9, "red": 1, "orange": 30, "green": 3, "purple": 6}
 
@@ -230,7 +233,9 @@ def to_dxf(parts, colour):
     msp = doc.modelspace()
     for part in parts:
         for ring in _rings(part):
-            msp.add_lwpolyline(ring, close=True, dxfattribs={"layer": colour})
+            closed = shapely.segmentize(LineString([*ring, ring[0]]), 0.5).coords
+            msp.add_lwpolyline(fit(closed, DXF_TOLERANCE)[:-1], format="xyb", close=True,
+                               dxfattribs={"layer": colour})
     out = io.StringIO()
     doc.write(out)
     return out.getvalue()

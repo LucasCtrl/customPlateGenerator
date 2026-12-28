@@ -18,10 +18,13 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 from svgelements import SVG, Path, Shape
 
+from outline import fit, flatten
+
 LOGO_W, LOGO_H = 39, 44
 COLOURS = ("black", "white", "grey", "red", "orange", "yellow", "green", "blue", "purple")
-# detail level: (narrowest feature kept in mm, smallest area kept as a share of the logo)
-DETAIL = {"low": (1.5, 0.03), "medium": (1.0, 0.01), "high": (0.6, 0.002)}
+# detail level: narrowest feature kept (mm), smallest area kept (share of the logo), and how far
+# the lines and arcs may stray from the picture (mm)
+DETAIL = {"low": (1.5, 0.03, 0.5), "medium": (1.0, 0.01, 0.3), "high": (0.6, 0.002, 0.15)}
 PIXELS = 600  # longest side an image is traced at
 
 
@@ -166,7 +169,7 @@ def _image(data, detail, remove_background):
     mm = min(LOGO_W / fg.shape[1], LOGO_H / fg.shape[0])  # per pixel
 
     # keep the areas that are wide and large enough, then give the other pixels to their neighbour
-    width, share = DETAIL[detail]
+    width, share, tolerance = DETAIL[detail]
     disk = _disk(max(1, round(width / 2 / mm)))
     pad = disk.shape[0]
     kept = np.zeros(fg.shape, bool)
@@ -181,7 +184,7 @@ def _image(data, detail, remove_background):
     nearest = ndimage.distance_transform_edt(~kept, return_distances=False, return_indices=True)
     labels = np.where(fg, labels[tuple(nearest)], none)
 
-    names, shapes = [], []
+    names, traced = [], []
     for colour in np.unique(labels[fg]):
         runs = []
         for y, row in enumerate(labels == colour):
@@ -189,13 +192,24 @@ def _image(data, detail, remove_background):
             runs += [box(x0, y, x1, y + 1) for x0, x1 in zip(edges[::2], edges[1::2])]
         for part in _polygons(unary_union(runs)):
             names.append(COLOURS[colour])
-            shapes.append(part)
-    # smooths the pixel staircase while neighbouring colours keep a common edge
-    shapes = shapely.coverage_simplify(shapes, 0.25 / mm)
+            traced.append(part)
     groups = {}
-    for name, shape in zip(names, shapes):
+    for name, shape in _straighten(names, traced, tolerance / mm):
         groups.setdefault(name, []).extend(p for p in _polygons(shape) if not p.buffer(-0.25 / mm).is_empty)
     return _fit({c: v for c, v in groups.items() if v}, flip=True)
+
+
+def _straighten(names, traced, tol):
+    """Replace the pixel staircase by lines and arcs. An edge shared by two colours is fitted once."""
+    lines = unary_union([shape.boundary for shape in traced])
+    if lines.geom_type == "MultiLineString":
+        lines = linemerge(lines)
+    edges = [LineString(flatten(fit(shapely.segmentize(edge, 1).coords, tol)))
+             for edge in getattr(lines, "geoms", [lines])]
+    for face in polygonize(unary_union(edges)):
+        overlap, name = max((face.intersection(shape).area, name) for name, shape in zip(names, traced))
+        if overlap > face.area / 2:  # otherwise it is background
+            yield name, face
 
 
 def _svg(data):
