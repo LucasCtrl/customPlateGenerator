@@ -25,7 +25,8 @@ One DXF per colour (mm, closed polylines), parts in their plate positions.
 | blue | two 46 x 98 bands, rounded on the outer side, with cutouts; loose centres of digits |
 | yellow | 12 stars |
 | white | "F" and department number |
-| logo | your region logo, only if uploaded |
+| red, green, ... | logo pieces of that colour |
+| logo | pieces of a DXF logo |
 
 Two layers: the backplate, and everything else taped onto it. Stars, "F", department and logo
 go into the cutouts of the blue bands. Padding from plate edge to band is 6 mm, or 11 mm with
@@ -53,4 +54,10 @@ The UK registration font, traced from Schedule 4 of
 condensed to the French 39 x 75 mm character size. "0" and "O" are identical, as are "1" and "I".
 Contains public sector information licensed under the
 [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-- Logo upload takes ASCII DXF with closed outlines, at most 500 outlines, no detail under 0.5 mm.
+- Logo upload: SVG, PNG, JPG or DXF, fitted into 39 x 44 mm.
+  - PNG/JPG: reduced to flat areas in material colours (black, white, grey, red, orange, yellow,
+    green, blue, purple). Small details are absorbed; "Picture detail" controls how small. The colour
+    reaching the corners is treated as background unless you untick that option.
+  - SVG: filled shapes only (no strokes, text, gradients or clones).
+  - DXF: ASCII, closed outlines, at most 500. It has no colour and goes to a "logo" file.
+  - Coloured logo pieces go into the DXF of their colour.

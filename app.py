@@ -1,5 +1,6 @@
 """Web server: the page, a live preview and the DXF zip. Run with `uv run app.py`."""
 import argparse
+import base64
 import io
 import json
 import zipfile
@@ -10,8 +11,9 @@ from plate import build, to_dxf, to_svg
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 BACKPLATES = {"white": "#f7f7f4", "yellow": "#f6c700", "silver": "#c3c6c8", "red": "#c8252c"}
-FILLS = {"black": "#141414", "blue": "#0a3d91", "yellow": "#ffcc00", "white": "#ffffff", "logo": "#ffffff"}
-MAX_BODY = 2_000_000
+FILLS = {"black": "#141414", "blue": "#0a3d91", "yellow": "#ffcc00", "white": "#ffffff", "logo": "#ffffff",
+         "grey": "#8a8d90", "red": "#d2141c", "orange": "#f07d00", "green": "#1d8a45", "purple": "#6b2d8f"}
+MAX_BODY = 8_000_000
 
 
 def _layers(req):
@@ -25,10 +27,15 @@ def _layers(req):
     colour = text["backplate"] or "white"
     if colour not in BACKPLATES:
         raise ValueError("Unknown backplate colour.")
+    try:
+        logo = base64.b64decode(text["logo"], validate=True)
+    except ValueError:
+        raise ValueError("The logo upload is damaged.") from None
     layers = build(text["registration"], text["department"], line2=text["line2"],
                    two_lines=req.get("two_lines") is True, left=req.get("left", True) is True,
                    right=req.get("right", True) is True, border=req.get("border", True) is True,
-                   kerf=kerf, logo=text["logo"] or None)
+                   kerf=kerf, logo=logo or None,
+                   detail=req.get("detail") or "low", remove_background=req.get("remove_background", True) is True)
     return layers, FILLS | {"backplate": BACKPLATES[colour]}
 
 
@@ -54,10 +61,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= MAX_BODY:
-                raise ValueError("The request is empty or larger than 2 MB.")
+                raise ValueError("The request is empty or larger than 8 MB.")
             req = json.loads(self.rfile.read(size))
             if not isinstance(req, dict):
                 raise ValueError("Expected a JSON object.")
+            if not isinstance(req.get("detail", ""), str):
+                raise ValueError("Unknown detail level.")
             layers, fills = _layers(req)
         except RecursionError:
             return self._json(400, {"error": "The request is nested too deeply."})

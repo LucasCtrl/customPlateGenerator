@@ -18,10 +18,11 @@ import re
 from pathlib import Path
 
 import ezdxf
-from ezdxf import path as ezpath
 from shapely import affinity
-from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import linemerge, polygonize, unary_union
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
+
+from logo import load as load_logo
 
 MIN_WIDTH, MIN_WIDTH_2, MAX_WIDTH, CORNER = 520, 300, 650, 9  # _2: two lines
 LINE_PITCH = 95  # centre to centre of two lines
@@ -32,7 +33,8 @@ BAND_W, BAND_H, BAND_R = 46, 98, 6
 BORDER, PADDING = 11, 6  # edge to band: BORDER with a border, PADDING without
 DEPT_W = 39
 CLEARANCE = 5
-LAYER_ACI = {"backplate": 8, "black": 7, "blue": 5, "yellow": 2, "white": 1, "logo": 3}
+LAYER_ACI = {"backplate": 8, "black": 7, "blue": 5, "yellow": 2, "white": 1, "logo": 3,
+             "grey": 9, "red": 1, "orange": 30, "green": 3, "purple": 6}
 
 
 def _glyph(ch, x, y, w, h):
@@ -161,94 +163,13 @@ def _department(dept, cx, y):
     return parts
 
 
-MAX_ENTITIES, MAX_OUTLINES = 2000, 500
-
-
-def _paths(entities, depth=0, count=None):
-    """Every outline in the drawing, blocks expanded, with a cap on the work."""
-    count = count if count is not None else [0]
-    for e in entities:
-        count[0] += 1
-        if count[0] > MAX_ENTITIES or depth > 5:
-            raise ValueError("The logo is too complex. Simplify it or explode its blocks.")
-        if e.dxftype() == "INSERT":
-            yield from _paths(e.virtual_entities(), depth + 1, count)
-            continue
-        try:
-            yield ezpath.make_path(e)
-        except TypeError:  # text, dimensions and other non-outlines
-            continue
-
-
-def _outlines(dxf_text):
-    """Closed rings of an uploaded DXF. Segment ends that nearly meet are joined."""
-    doc = ezdxf.read(io.StringIO(dxf_text.replace("\r\n", "\n")))
-    paths = [p for p in _paths(doc.modelspace()) if len(p)]
-    if not paths:
-        return []
-    size = max(ezpath.bbox(paths, fast=True).size)
-    tol = size * 1e-4
-    ends = {}
-
-    def snap(point):
-        i, j = int(point[0] // tol), int(point[1] // tol)
-        for di in (-1, 0, 1):
-            for dj in (-1, 0, 1):
-                near = ends.get((i + di, j + dj))
-                if near and math.dist(near, point) <= tol:
-                    return near
-        ends[i, j] = point
-        return point
-
-    rings, open_ends = [], []
-    for p in paths:
-        # tolerance follows the drawing size, so a huge drawing costs no more than a small one
-        pts = [(v.x, v.y) for v in p.flattening(size / 2000)]
-        pts[0], pts[-1] = snap(pts[0]), snap(pts[-1])
-        (rings if pts[0] == pts[-1] else open_ends).append(LineString(pts))
-    if open_ends:
-        merged = linemerge(open_ends) if len(open_ends) > 1 else open_ends[0]
-        for line in getattr(merged, "geoms", [merged]):
-            if not line.is_closed:
-                raise ValueError("The logo has an open or branching path. Close every outline.")
-            rings.append(line)
-    return rings
-
-
-def _logo(dxf_text, cx, cy):
-    """An uploaded DXF, fitted into the 39 x 44 logo area."""
-    try:
-        rings = _outlines(dxf_text)
-    except ValueError:
-        raise
-    except Exception as e:  # ezdxf fails in many ways on a malformed file
-        raise ValueError("The logo is not a readable ASCII DXF file.") from e
-    if len(rings) > MAX_OUTLINES:
-        raise ValueError(f"The logo has more than {MAX_OUTLINES} outlines.")
-    faces = {}
-    for ring in rings:
-        for face in polygonize([ring]):
-            faces[face.normalize().wkb] = face  # an outline drawn twice counts once
-    shape = None
-    for face in faces.values():  # even-odd fill: an outline inside another one is a hole
-        shape = face if shape is None else shape.symmetric_difference(face)
-    if shape is None or shape.is_empty:
-        raise ValueError("The logo has no closed outline.")
-    x0, y0, x1, y1 = shape.bounds
-    k = min(DEPT_W / (x1 - x0), 44 / (y1 - y0))
-    shape = affinity.scale(shape, k, k, origin=(x0, y0))
-    shape = affinity.translate(shape, cx - (x0 + (x1 - x0) * k / 2), cy - (y0 + (y1 - y0) * k / 2))
-    parts = list(getattr(shape, "geoms", [shape]))
-    if any(p.buffer(-0.25).is_empty for p in parts):
-        raise ValueError("The logo has details under 0.5 mm, too small to cut.")
-    return parts
-
-
 def build(reg, dept, *, two_lines=False, line2="", left=True, right=True,
-          border=True, kerf=0.0, logo=None):
+          border=True, kerf=0.0,
+          logo=None, detail="low", remove_background=True):
     """Return {colour: [Polygon]}. Raises ValueError with a message fit for the user.
 
     left and right are the blue bands with their markings. line2 is only read with two_lines.
+    logo is a DXF, SVG, PNG or JPG file as bytes (or text); detail and remove_background apply to images.
     """
     if not 0 <= kerf <= 0.5:
         raise ValueError("Kerf must be between 0 and 0.5 mm.")
@@ -273,7 +194,7 @@ def build(reg, dept, *, two_lines=False, line2="", left=True, right=True,
     band = _rounded(padding, top - BAND_H - below, padding + BAND_W + BAND_R, top, BAND_R).intersection(
         box(padding, top - BAND_H, padding + BAND_W, top))
     eu_x, dept_x = padding + BAND_W / 2, width - padding - BAND_W / 2
-    bands, inlays = [], {"yellow": [], "white": [], "logo": []}
+    bands, inlays = [], {"yellow": [], "white": []}
     if left:
         bands.append(band)
         inlays["yellow"] = [_star(eu_x + 15 * math.cos(math.radians(a)),
@@ -283,10 +204,15 @@ def build(reg, dept, *, two_lines=False, line2="", left=True, right=True,
         bands.append(affinity.scale(band, xfact=-1, origin=(width / 2, mid)))
         inlays["white"] += _department(dept, dept_x, mid - 41)
         if logo:
-            inlays["logo"] = _logo(logo, dept_x, mid + 25)
-    cutouts = unary_union([p for parts in inlays.values() for p in parts])
+            data = logo.encode() if isinstance(logo, str) else logo
+            for colour, parts in load_logo(data, detail, remove_background).items():
+                inlays[colour] = inlays.get(colour, []) + [affinity.translate(p, dept_x, mid + 25) for p in parts]
+    # the tiny grow and shrink closes hairline gaps between touching logo colours
+    cutouts = unary_union([p for parts in inlays.values() for p in parts]).buffer(0.01).buffer(-0.01).simplify(0.002)
     blue = [part for b in bands for part in getattr(b.difference(cutouts), "geoms", [b.difference(cutouts)])]
-    layers = {"backplate": [plate], "black": black, "blue": blue, **inlays}
+    layers = {"backplate": [plate], "black": black, "blue": blue}
+    for colour, parts in inlays.items():  # a logo colour shares the sheet of the same colour
+        layers[colour] = layers.get(colour, []) + parts
     layers = {k: v for k, v in layers.items() if v}
     if kerf:
         layers = {k: [p.buffer(kerf / 2, join_style="mitre") for p in v] for k, v in layers.items()}

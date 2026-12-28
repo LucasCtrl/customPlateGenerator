@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import threading
@@ -46,7 +47,7 @@ def test_download_is_one_dxf_per_colour(url):
 @pytest.mark.parametrize("body", [{"registration": "nope!", "department": "75"}, b"not json", [1],
                                   GOOD | {"kerf": "abc"}, GOOD | {"kerf": 9}, GOOD | {"registration": 5},
                                   GOOD | {"department": "\u0667\u0665"}, b'{"kerf":1' + b"0" * 400 + b"}", b"[" * 100000,
-                                  GOOD | {"backplate": "pink"}, GOOD | {"logo": "garbage"}])
+                                  GOOD | {"backplate": "pink"}, GOOD | {"logo": "garbage"}, GOOD | {"detail": 3}, GOOD | {"logo": "aGVsbG8="}])
 def test_bad_input_gets_400_with_a_message(url, body):
     with pytest.raises(urllib.error.HTTPError) as e:
         post(url + "/api/preview", body)
@@ -74,3 +75,12 @@ def test_two_lines_without_sides(url):
     assert got["height"] == 210 and set(got["parts"]) == {"backplate", "black"}
     z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
     assert sorted(z.namelist()) == ["EK-GROUP_backplate.dxf", "EK-GROUP_black.dxf"]
+
+
+def test_image_upload_adds_colour_sheets(url):
+    from test_logo import image
+    body = GOOD | {"logo": base64.b64encode(image()).decode()}
+    got = json.load(post(url + "/api/preview", body))
+    assert got["parts"]["red"] and got["fills"]["red"]
+    z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
+    assert "AB-123-CD_red.dxf" in z.namelist()

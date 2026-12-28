@@ -52,7 +52,11 @@
         <select name="backplate"><option value="white">White</option><option value="yellow">Yellow</option><option value="silver">Silver</option><option value="red">Red</option></select>
       </label>
       <label>Kerf in mm (cut width of your laser) <input name="kerf" type="number" min="0" max="0.5" step="0.01" value="0"></label>
-      <label class="wide">Region logo, optional (DXF with closed outlines) <input name="logo" type="file" accept=".dxf"></label>
+      <label class="wide">Region logo, optional (SVG, PNG, JPG or DXF, up to 5 MB) <input name="logo" type="file" accept=".dxf,.svg,.png,.jpg,.jpeg"></label>
+      <label class="picture" hidden>Picture detail
+        <select name="detail"><option value="low">Simple</option><option value="medium">Medium</option><option value="high">Detailed</option></select>
+      </label>
+      <label class="check picture" hidden><input name="remove_background" type="checkbox" checked> Remove the picture's background</label>
       <label class="check wide"><input name="two_lines" type="checkbox"> Two lines (300 mm wide or more)</label>
       <label class="check wide"><input name="left" type="checkbox" checked> Left side: blue band, stars and F</label>
       <label class="check wide"><input name="right" type="checkbox" checked> Right side: blue band, department and logo</label>
@@ -82,9 +86,12 @@ async function preview() {
   const f = form.elements;
   document.getElementById('second').hidden = !f.two_lines.checked;
   f.department.disabled = f.logo.disabled = !f.right.checked;
+  const picture = /\.(png|jpe?g)$/i.test(f.logo.files[0]?.name ?? '');
+  for (const el of document.querySelectorAll('.picture')) el.hidden = !picture;
   const data = JSON.stringify({ registration: f.registration.value, line2: f.line2.value, two_lines: f.two_lines.checked,
     left: f.left.checked, right: f.right.checked, department: f.department.value,
-    backplate: f.backplate.value, kerf: f.kerf.value, border: f.border.checked, logo });
+    backplate: f.backplate.value, kerf: f.kerf.value, border: f.border.checked, logo,
+    detail: f.detail.value, remove_background: f.remove_background.checked });
   try {
     const out = await (await call('/api/preview', data)).json();
     if (id !== latest) return;
@@ -107,9 +114,18 @@ async function preview() {
   }
 }
 
+function base64(file) {
+  if (!file || file.size > 5e6) return Promise.resolve(file ? 'too large' : '');
+  return new Promise(done => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result.split(',')[1] ?? '');
+    reader.readAsDataURL(file);
+  });
+}
+
 form.addEventListener('submit', e => e.preventDefault());
 form.addEventListener('input', async e => {
-  if (e.target.name === 'logo') logo = e.target.files[0] ? await e.target.files[0].text() : '';
+  if (e.target.name === 'logo') logo = await base64(e.target.files[0]);
   preview();
 });
 
