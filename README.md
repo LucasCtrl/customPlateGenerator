@@ -24,7 +24,7 @@ One DXF per colour (mm, closed polylines), parts in their plate positions.
 | black | characters, dashes, optional 11 mm border |
 | blue | two 46 x 98 bands, rounded on the outer side, with cutouts; loose centres of digits |
 | yellow | 12 stars |
-| white | "F" and department number (spread over 39 mm) |
+| white | "F" and department number |
 | logo | your region logo, only if uploaded |
 
 Two layers: the backplate, and everything else taped onto it. Stars, "F", department and logo

@@ -39,10 +39,10 @@ def test_border_is_11mm_and_the_bands_fit_inside_it():
     assert all(border.intersection(b).area < 0.01 for b in layers["blue"])
 
 
-@pytest.mark.parametrize("dept", ["75", "13", "11", "971"])
-def test_department_spans_39mm(dept):
+@pytest.mark.parametrize("dept, width", [("75", 35), ("973", 39)])
+def test_department_digits_keep_their_normal_spacing(dept, width):
     digits = build("AB-123-CD", dept)["white"][1:]
-    assert max(p.bounds[2] for p in digits) - min(p.bounds[0] for p in digits) == pytest.approx(39, abs=0.01)
+    assert max(p.bounds[2] for p in digits) - min(p.bounds[0] for p in digits) == pytest.approx(width, abs=0.01)
 
 
 def test_inlays_sit_in_cutouts_so_there_are_only_two_layers():

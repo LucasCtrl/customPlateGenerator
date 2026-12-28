@@ -151,10 +151,9 @@ def _department(dept, cx, y):
     dept = dept.strip().upper()
     if not re.fullmatch(r"\d{2}|2[AB]|9[78]\d", dept, re.ASCII):
         raise ValueError("Department is two digits, 2A, 2B, or an overseas code such as 971.")
-    w = 15 if len(dept) == 2 else 11
+    w, gap = (15, 5) if len(dept) == 2 else (11, 3)
     widths = [w * STROKE / CHAR_W if ch == "1" else w for ch in dept]
-    gap = (DEPT_W - sum(widths)) / (len(dept) - 1)  # spread over the full width
-    x = cx - DEPT_W / 2
+    x = cx - (sum(widths) + gap * (len(dept) - 1)) / 2
     parts = []
     for ch, width in zip(dept, widths):
         parts.append(_glyph(ch, x, y, width, 32))
