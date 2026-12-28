@@ -1,4 +1,6 @@
-"""French-style car plate (520 to 650 long, 110 high, 120 with its border), one list of polygons per colour.
+"""French-style car plate, one list of polygons per colour.
+
+One line: 520 to 650 long, 110 high. Two lines: 300 to 650 long, 200 high. A border adds 10 to the height.
 
 Two physical layers: the backplate, and on it everything else. Stars, "F", department and logo
 sit in cutouts of the blue bands.
@@ -21,7 +23,8 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 
-MIN_WIDTH, MAX_WIDTH, CORNER = 520, 650, 9
+MIN_WIDTH, MIN_WIDTH_2, MAX_WIDTH, CORNER = 520, 300, 650, 9  # _2: two lines
+LINE_PITCH = 95  # centre to centre of two lines
 CHAR_H, CHAR_W, STROKE, GAP, SPACE = 75, 39, 11, 9, 30
 GLYPHS = json.loads((Path(__file__).parent / "uk_glyphs.json").read_text())
 DASH_W, DASH_H, DASH_SPACING = 15, 10, 177
@@ -48,42 +51,80 @@ def _width(item):
     return DASH_W if item == "-" else STROKE if item in "1I" else CHAR_W
 
 
-def _registration(reg, height, padding):
-    """Parts of the lettering, and the plate width they need."""
-    text = " ".join(reg.upper().split())
+STANDARD = r"([A-Z]{2})[- ]([0-9]{3})[- ]([A-Z]{2})"  # AB-123-CD
+
+
+def _clean(line):
+    text = " ".join(line.upper().split())
     if len(text) > 40 or not re.fullmatch(r"[A-Z0-9 -]*[A-Z0-9][A-Z0-9 -]*", text):
         raise ValueError("Use up to 40 letters (without accents), digits, spaces and dashes.")
-    y = (height - CHAR_H) / 2
-    placed, width = [], MIN_WIDTH
-    standard = re.fullmatch(r"([A-Z]{2})[- ]([0-9]{3})[- ]([A-Z]{2})", text)
-    if standard:  # AB-123-CD: dashes and groups where the decree puts them
+    return text
+
+
+def _place(text):
+    """[(character, x)] from x = 0, and the total width."""
+    placed, x = [], 0
+    for i, word in enumerate(text.split(" ")):
+        x += SPACE - GAP if i else 0
+        for ch in word:
+            placed.append((ch, x))
+            x += _width(ch) + GAP
+    return placed, x - GAP
+
+
+def _draw(placed, cy):
+    return [box(x, cy - DASH_H / 2, x + DASH_W, cy + DASH_H / 2) if ch == "-"
+            else _glyph(ch, x, cy - CHAR_H / 2, _width(ch), CHAR_H) for ch, x in placed]
+
+
+def _fit(texts, sides, minimum):
+    """Centre each text between its (left, right) margins, on a plate wide enough for all."""
+    laid = [_place(t) for t in texts]
+    width = max(minimum, *(math.ceil(content + l + r) for (_, content), (l, r) in zip(laid, sides)))
+    if width > MAX_WIDTH:
+        raise ValueError(f"Too long: this needs a {width} mm plate and the maximum is {MAX_WIDTH} mm.")
+    return [[(ch, x + l + (width - l - r - content) / 2) for ch, x in placed]
+            for (placed, content), (l, r) in zip(laid, sides)], width
+
+
+def _one_line(text, cy, sides):
+    """Parts of the lettering, and the plate width they need."""
+    standard = re.fullmatch(STANDARD, text)
+    if not standard:  # any other text is centred, and the plate grows if it has to
+        (placed,), width = _fit([text], [sides], MIN_WIDTH)
+        return _draw(placed, cy), width
+    # dashes and groups where the decree puts them
+    left, mid, right = standard.groups()
+    centre = MIN_WIDTH / 2
+    dashes = (centre - DASH_SPACING / 2, centre + DASH_SPACING / 2)
+    margin = min((DASH_SPACING - DASH_W - _group_width(mid)) / 2, 14.5)
+    starts = [dashes[0] - DASH_W / 2 - margin - _group_width(left),
+              centre - _group_width(mid) / 2,
+              dashes[1] + DASH_W / 2 + margin]
+    placed = []
+    for group, x in zip(standard.groups(), starts):
+        for ch in group:
+            placed.append((ch, x))
+            x += _width(ch) + GAP
+    placed += [("-", d - DASH_W / 2) for d in dashes]
+    return _draw(placed, cy), MIN_WIDTH
+
+
+def _two_lines(first, second, cy, top_sides, bottom_sides):
+    standard = None if second else re.fullmatch(STANDARD, first)
+    if standard:  # annex 3: "AB -" above "123-CD", the upper dash 70 mm from the right edge
         left, mid, right = standard.groups()
-        centre = MIN_WIDTH / 2
-        dashes = (centre - DASH_SPACING / 2, centre + DASH_SPACING / 2)
-        margin = min((DASH_SPACING - DASH_W - _group_width(mid)) / 2, 14.5)
-        starts = [dashes[0] - DASH_W / 2 - margin - _group_width(left),
-                  centre - _group_width(mid) / 2,
-                  dashes[1] + DASH_W / 2 + margin]
-        for group, x in zip(standard.groups(), starts):
-            for ch in group:
-                placed.append((ch, x))
-                x += _width(ch) + GAP
-        placed += [("-", d - DASH_W / 2) for d in dashes]
-    else:  # any other text is centred, and the plate grows if it has to
-        x = 0
-        for i, word in enumerate(text.split(" ")):
-            x += SPACE - GAP if i else 0
-            for ch in word:
-                placed.append((ch, x))
-                x += _width(ch) + GAP
-        content = x - GAP
-        width = max(MIN_WIDTH, math.ceil(content + 2 * (padding + BAND_W + CLEARANCE)))
-        if width > MAX_WIDTH:
-            raise ValueError(f"Too long: this needs a {width} mm plate and the maximum is {MAX_WIDTH} mm.")
-        placed = [(ch, x + (width - content) / 2) for ch, x in placed]
-    parts = [box(x, (height - DASH_H) / 2, x + DASH_W, (height + DASH_H) / 2) if ch == "-"
-             else _glyph(ch, x, y, _width(ch), CHAR_H) for ch, x in placed]
-    return parts, width
+        (top, bottom), width = _fit([left, f"{mid}-{right}"], [top_sides, bottom_sides], MIN_WIDTH_2)
+        top.append(("-", width - 70 - DASH_W / 2))
+    else:
+        if not second:
+            gaps = [i for i, ch in enumerate(first) if ch == " "]
+            if not gaps:
+                raise ValueError("Type the text for the second line.")
+            cut = min(gaps, key=lambda i: abs(i - len(first) / 2))
+            first, second = first[:cut], first[cut + 1:]
+        (top, bottom), width = _fit([first, second], [top_sides, bottom_sides], MIN_WIDTH_2)
+    return _draw(top, cy) + _draw(bottom, cy - LINE_PITCH), width
 
 
 def _group_width(group):
@@ -204,32 +245,47 @@ def _logo(dxf_text, cx, cy):
     return parts
 
 
-def build(reg, dept, *, border=True, kerf=0.0, logo=None):
-    """Return {colour: [Polygon]}. Raises ValueError with a message fit for the user."""
+def build(reg, dept, *, two_lines=False, line2="", left=True, right=True,
+          border=True, kerf=0.0, logo=None):
+    """Return {colour: [Polygon]}. Raises ValueError with a message fit for the user.
+
+    left and right are the blue bands with their markings. line2 is only read with two_lines.
+    """
     if not 0 <= kerf <= 0.5:
         raise ValueError("Kerf must be between 0 and 0.5 mm.")
     padding = BORDER if border else PADDING
-    height = BAND_H + 2 * padding
-    black, width = _registration(reg, height, padding)
+    height = BAND_H + 2 * padding + (LINE_PITCH - 5 if two_lines else 0)
+    top = height - padding
+    mid = top - BAND_H / 2  # middle of the bands, and of the first line
+    # room to leave on each side of the lettering
+    sides = tuple(padding + CLEARANCE + (BAND_W if band else 0) for band in (left, right))
+    first = _clean(reg)
+    if two_lines:
+        second = _clean(line2) if line2.strip() else ""
+        black, width = _two_lines(first, second, mid, sides, (padding + CLEARANCE,) * 2)
+    else:
+        black, width = _one_line(first, mid, sides)
     plate = _rounded(0, 0, width, height, CORNER)
-    top, mid = height - padding, height / 2
-    left = _rounded(padding, padding, padding + BAND_W + BAND_R, top, BAND_R).intersection(
-        box(padding, padding, padding + BAND_W, top))
-    right = affinity.scale(left, xfact=-1, origin=(width / 2, mid))
-    eu_x, dept_x = padding + BAND_W / 2, width - padding - BAND_W / 2
     if border:
         black.append(plate.difference(_rounded(padding, padding, width - padding, top, BAND_R)))
-    inlays = {
-        "yellow": [_star(eu_x + 15 * math.cos(math.radians(a)),
-                         mid + 20 + 15 * math.sin(math.radians(a))) for a in range(0, 360, 30)],
-        "white": [_letter_f(eu_x, mid - 12), *_department(dept, dept_x, mid - 41)],
-    }
-    if logo:
-        inlays["logo"] = _logo(logo, dept_x, mid + 25)
+    band = _rounded(padding, top - BAND_H, padding + BAND_W + BAND_R, top, BAND_R).intersection(
+        box(padding, top - BAND_H, padding + BAND_W, top))
+    eu_x, dept_x = padding + BAND_W / 2, width - padding - BAND_W / 2
+    bands, inlays = [], {"yellow": [], "white": [], "logo": []}
+    if left:
+        bands.append(band)
+        inlays["yellow"] = [_star(eu_x + 15 * math.cos(math.radians(a)),
+                                  mid + 20 + 15 * math.sin(math.radians(a))) for a in range(0, 360, 30)]
+        inlays["white"].append(_letter_f(eu_x, mid - 12))
+    if right:
+        bands.append(affinity.scale(band, xfact=-1, origin=(width / 2, mid)))
+        inlays["white"] += _department(dept, dept_x, mid - 41)
+        if logo:
+            inlays["logo"] = _logo(logo, dept_x, mid + 25)
     cutouts = unary_union([p for parts in inlays.values() for p in parts])
-    blue = [part for band in (left, right)
-            for part in getattr(band.difference(cutouts), "geoms", [band.difference(cutouts)])]
+    blue = [part for b in bands for part in getattr(b.difference(cutouts), "geoms", [b.difference(cutouts)])]
     layers = {"backplate": [plate], "black": black, "blue": blue, **inlays}
+    layers = {k: v for k, v in layers.items() if v}
     if kerf:
         layers = {k: [p.buffer(kerf / 2, join_style="mitre") for p in v] for k, v in layers.items()}
     return layers

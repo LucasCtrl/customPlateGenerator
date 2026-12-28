@@ -66,3 +66,11 @@ def test_longer_plate_reports_its_width_and_names_files_safely(url):
     assert got["height"] == 120
     z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
     assert "EK-GROUP-CO_black.dxf" in z.namelist()
+
+
+def test_two_lines_without_sides(url):
+    body = {"registration": "ek", "line2": "group", "two_lines": True, "left": False, "right": False}
+    got = json.load(post(url + "/api/preview", body))
+    assert got["height"] == 210 and set(got["parts"]) == {"backplate", "black"}
+    z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
+    assert sorted(z.namelist()) == ["EK-GROUP_backplate.dxf", "EK-GROUP_black.dxf"]

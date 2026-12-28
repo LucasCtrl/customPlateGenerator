@@ -1,7 +1,14 @@
 # customPlateGenerator
 
 Web page that turns any short text and a department into DXF files for a CO2 laser: a French-style
-110 mm high (120 mm with its border), 520 mm long (up to 650 mm for long text), in two layers fixed with double-sided tape.
+plate on one or two lines, in two layers fixed with double-sided tape.
+
+| | Length | Height | Height with border |
+|---|---|---|---|
+| One line | 520 to 650 | 110 | 120 |
+| Two lines | 300 to 650 | 200 | 210 |
+
+Either side (blue band and its markings) can be removed, which leaves more room for text.
 
     uv run app.py                  # http://127.0.0.1:8000
     uv run app.py --host 0.0.0.0   # reachable from other machines; there is no login
@@ -13,7 +20,7 @@ One DXF per colour (mm, closed polylines), parts in their plate positions.
 
 | File | Parts |
 |---|---|
-| backplate | 520 to 650 long, 110 high (120 with border), 9 mm corners |
+| backplate | sizes above, 9 mm corners |
 | black | characters, dashes, optional 11 mm border |
 | blue | two 46 x 98 bands, rounded on the outer side, with cutouts; loose centres of digits |
 | yellow | 12 stars |
@@ -35,7 +42,8 @@ whole sheet's parts at once and keep their spacing.
 
 ## Limits
 
-- Car format only.
+- Car formats only. Two lines splits AB-123-CD after the first dash, other text at a space,
+  or uses the second line you type. The bands sit beside the first line.
 - Text: A-Z, 0-9, spaces and dashes. AB-123-CD keeps the French positions; anything else is centred.
 
 ## Lettering

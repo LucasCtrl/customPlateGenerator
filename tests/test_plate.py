@@ -225,3 +225,64 @@ def test_bands_and_department_follow_a_longer_plate():
 
 def test_one_stays_narrow_in_the_department():
     assert boxes(build("AB-123-CD", "13")["white"])[1:] == [(4.23, 32), (15, 32)]
+
+
+def lines(layers):
+    """Black characters of a borderless two-line plate, top and bottom, left to right."""
+    half = layers["backplate"][0].bounds[3] / 2
+    parts = sorted(layers["black"], key=lambda p: p.bounds[0])
+    return ([p for p in parts if p.centroid.y > half], [p for p in parts if p.centroid.y < half])
+
+
+@pytest.mark.parametrize("border, height, padding", [(True, 210, 11), (False, 200, 6)])
+def test_two_line_plate_size_and_bands(border, height, padding):
+    layers = build("AB-123-CD", "75", two_lines=True, border=border)
+    assert boxes(layers["backplate"]) == [(300, height)]
+    bands = [p for p in layers["blue"] if p.area > 1000]
+    assert boxes(bands) == [(46, 98), (46, 98)]
+    assert {round(p.bounds[3], 2) for p in bands} == {height - padding}
+    black = [p for p in layers["black"] if p.area < 5000]
+    assert min(c.distance(b) for c in black for b in bands) >= 5
+    if border:
+        frame = max(layers["black"], key=lambda p: p.area)
+        assert min(c.distance(frame) for c in black) >= 5
+
+
+def test_registration_splits_after_the_first_dash():
+    top, bottom = lines(build("AB-123-CD", "75", two_lines=True, border=False))
+    assert (len(top), len(bottom)) == (3, 6)
+    assert top[-1].centroid.x == pytest.approx(300 - 70)
+    assert {round((p.bounds[1] + p.bounds[3]) / 2, 1) for p in top} == {200 - 55}
+    assert {round((p.bounds[1] + p.bounds[3]) / 2, 1) for p in bottom} == {200 - 150}
+
+
+def test_free_text_on_two_lines():
+    assert [len(x) for x in lines(build("EK GROUP", "75", two_lines=True, border=False))] == [2, 5]
+    assert [len(x) for x in lines(build("EKGROUP", "75", two_lines=True, line2="LTD", border=False))] == [7, 3]
+    assert plate_width_of(build("A", "75", two_lines=True, line2="ABCDEFGH")) == 407
+
+
+def plate_width_of(layers):
+    return boxes(layers["backplate"])[0][0]
+
+
+@pytest.mark.parametrize("kwargs", [{"two_lines": True}, {"two_lines": True, "line2": "AB?"}])
+def test_two_lines_need_two_valid_lines(kwargs):
+    with pytest.raises(ValueError):
+        build("EKGROUP", "75", **kwargs)
+
+
+def test_sides_can_be_removed():
+    assert set(build("AB-123-CD", "75", left=False, right=False)) == {"backplate", "black"}
+    no_left = build("AB-123-CD", "75", left=False)
+    assert "yellow" not in no_left and len(no_left["white"]) == 2 and min(p.bounds[0] for p in no_left["blue"]) > 260
+    no_right = build("AB-123-CD", "", right=False, logo="ignored")
+    assert len(no_right["white"]) == 1 and "logo" not in no_right and max(p.bounds[2] for p in no_right["blue"]) < 260
+
+
+def test_removing_sides_gives_the_text_more_room():
+    assert plate_width_of(build("A" * 11, "75")) == 643
+    assert plate_width_of(build("A" * 11, "75", left=False, right=False)) == 551
+    layers = build("A" * 12, "75", right=False, border=False)
+    assert min(c.distance(b) for c in layers["black"] for b in layers["blue"]) >= 5
+    assert max(p.bounds[2] for p in layers["black"]) <= plate_width_of(layers) - 11 + 0.01

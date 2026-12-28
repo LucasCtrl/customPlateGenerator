@@ -15,7 +15,7 @@ MAX_BODY = 2_000_000
 
 
 def _layers(req):
-    text = {k: req.get(k, "") for k in ("registration", "department", "logo", "backplate")}
+    text = {k: req.get(k, "") for k in ("registration", "line2", "department", "logo", "backplate")}
     if not all(isinstance(v, str) for v in text.values()):
         raise ValueError("Text fields must be text.")
     try:
@@ -25,7 +25,9 @@ def _layers(req):
     colour = text["backplate"] or "white"
     if colour not in BACKPLATES:
         raise ValueError("Unknown backplate colour.")
-    layers = build(text["registration"], text["department"], border=req.get("border", True) is True,
+    layers = build(text["registration"], text["department"], line2=text["line2"],
+                   two_lines=req.get("two_lines") is True, left=req.get("left", True) is True,
+                   right=req.get("right", True) is True, border=req.get("border", True) is True,
                    kerf=kerf, logo=text["logo"] or None)
     return layers, FILLS | {"backplate": BACKPLATES[colour]}
 
@@ -67,7 +69,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "height": round(sum(layers["backplate"][0].bounds[1::2])),
                                     "parts": {k: len(v) for k, v in layers.items()}, "fills": fills})
         # build() has validated the registration, so it is safe in a file name
-        name = "-".join(req["registration"].upper().split())
+        text = req["registration"] + " " + (req.get("line2", "") if req.get("two_lines") is True else "")
+        name = "-".join(text.upper().split())
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for colour, parts in layers.items():
