@@ -1,7 +1,7 @@
 # customPlateGenerator
 
 Web page that turns any short text and a department into DXF files for a CO2 laser: a French-style
-110 mm high plate, 520 mm long (up to 650 mm for long text), built from stacked colour sheets, fixed with double-sided tape.
+110 mm high (120 mm with its border), 520 mm long (up to 650 mm for long text), in two layers fixed with double-sided tape.
 
     uv run app.py                  # http://127.0.0.1:8000
     uv run app.py --host 0.0.0.0   # reachable from other machines; there is no login
@@ -13,12 +13,16 @@ One DXF per colour (mm, closed polylines), parts in their plate positions.
 
 | File | Parts |
 |---|---|
-| backplate | 520 to 650 x 110, 9 mm corners |
-| black | characters, dashes, optional 2 mm border |
-| blue | two side bands |
+| backplate | 520 to 650 long, 110 high (120 with border), 9 mm corners |
+| black | characters, dashes, optional 11 mm border |
+| blue | two 46 x 98 bands, rounded on the outer side, with cutouts; loose centres of digits |
 | yellow | 12 stars |
-| white | "F" and department number |
+| white | "F" and department number (spread over 39 mm) |
 | logo | your region logo, only if uploaded |
+
+Two layers: the backplate, and everything else taped onto it. Stars, "F", department and logo
+go into the cutouts of the blue bands. Padding from plate edge to band is 6 mm, or 11 mm with
+the border.
 
 No placement marks are cut or engraved. Use the preview, or a strip of transfer tape to lift a
 whole sheet's parts at once and keep their spacing.

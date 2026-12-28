@@ -62,6 +62,7 @@ def test_unknown_path_is_404(url):
 def test_longer_plate_reports_its_width_and_names_files_safely(url):
     body = GOOD | {"registration": " ek  group co "}
     got = json.load(post(url + "/api/preview", body))
-    assert 520 < got["width"] <= 650 and f'viewBox="-1 -1 {got["width"] + 2} 112"' in got["svg"]
+    assert 520 < got["width"] <= 650 and f'viewBox="-1 -1 {got["width"] + 2} 122"' in got["svg"]
+    assert got["height"] == 120
     z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
     assert "EK-GROUP-CO_black.dxf" in z.namelist()

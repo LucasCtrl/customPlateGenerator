@@ -64,6 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/preview":
             return self._json(200, {"svg": to_svg(layers, fills),
                                     "width": round(sum(layers["backplate"][0].bounds[::2])),
+                                    "height": round(sum(layers["backplate"][0].bounds[1::2])),
                                     "parts": {k: len(v) for k, v in layers.items()}, "fills": fills})
         # build() has validated the registration, so it is safe in a file name
         name = "-".join(req["registration"].upper().split())

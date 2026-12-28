@@ -38,7 +38,7 @@
   <h1>Custom plate generator</h1>
   <div class="bed">
     <div id="preview"></div>
-    <p class="dims"><span id="size">520 × 110 mm</span>, stacked sheets as glued</p>
+    <p class="dims"><span id="size">520 × 120 mm</span>, two layers as glued</p>
   </div>
   <p id="error" role="alert"></p>
   <div class="cols">
@@ -50,13 +50,13 @@
       </label>
       <label>Kerf in mm (cut width of your laser) <input name="kerf" type="number" min="0" max="0.5" step="0.01" value="0"></label>
       <label class="wide">Region logo, optional (DXF with closed outlines) <input name="logo" type="file" accept=".dxf"></label>
-      <label class="check wide"><input name="border" type="checkbox" checked> Cut a 2 mm black border</label>
+      <label class="check wide"><input name="border" type="checkbox" checked> Black border, 11 mm wide (plate becomes 120 mm high)</label>
     </form>
     <aside>
       <h2>Sheets to cut</h2>
       <ul id="sheets"></ul>
       <button id="download" type="button" disabled>Download DXF files</button>
-      <p class="note">One DXF per colour, in millimetres, with parts in their plate positions. For decoration only: a homemade plate is not approved for road use. Do not laser cut PVC or vinyl.</p>
+      <p class="note">One DXF per colour, in millimetres, with parts in their plate positions. Keep the small blue centres of digits such as 0 and 8. For decoration only: a homemade plate is not approved for road use. Do not laser cut PVC or vinyl.</p>
     </aside>
   </div>
 </main>
@@ -81,7 +81,7 @@ async function preview() {
     if (id !== latest) return;
     body = data;
     document.getElementById('preview').innerHTML = out.svg;
-    document.getElementById('size').textContent = `${out.width} × 110 mm`;
+    document.getElementById('size').textContent = `${out.width} × ${out.height} mm`;
     document.getElementById('sheets').replaceChildren(...Object.entries(out.parts).map(([colour, n]) => {
       const li = document.createElement('li'), swatch = document.createElement('i'),
             name = document.createElement('span'), count = document.createElement('span');

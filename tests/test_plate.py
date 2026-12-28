@@ -3,6 +3,7 @@ import io
 
 import ezdxf
 import pytest
+from shapely.geometry import Point, Polygon
 
 from plate import build, to_dxf
 
@@ -13,8 +14,44 @@ def boxes(layer):
     return [(round(p.bounds[2] - p.bounds[0], 2), round(p.bounds[3] - p.bounds[1], 2)) for p in parts]
 
 
-def test_backplate_is_520_by_110():
-    assert boxes(build("AB-123-CD", "75")["backplate"]) == [(520, 110)]
+@pytest.mark.parametrize("border, height, padding", [(True, 120, 11), (False, 110, 6)])
+def test_backplate_and_bands(border, height, padding):
+    layers = build("AB-123-CD", "75", border=border)
+    assert boxes(layers["backplate"]) == [(520, height)]
+    assert boxes(layers["blue"]) == [(46, 98), (46, 98)]
+    left, right = sorted(layers["blue"], key=lambda p: p.bounds[0])
+    assert left.bounds[:2] == (padding, padding) and right.bounds[2:] == (520 - padding, height - padding)
+
+
+def test_bands_are_rounded_on_the_outer_side_only():
+    left, right = sorted(build("AB-123-CD", "75", border=False)["blue"], key=lambda p: p.bounds[0])
+    for band, outer, inner in [(left, 6, 52), (right, 514, 468)]:
+        for y in (6, 104):
+            assert Point(inner, y).distance(band) < 1e-6
+            assert Point(outer, y).distance(band) > 2
+
+
+def test_border_is_11mm_and_the_bands_fit_inside_it():
+    layers = build("AB-123-CD", "75")
+    border = max(layers["black"], key=lambda p: p.area)
+    assert boxes([border]) == [(520, 120)]
+    assert Polygon(border.interiors[0]).bounds == (11, 11, 509, 109)
+    assert all(border.intersection(b).area < 0.01 for b in layers["blue"])
+
+
+@pytest.mark.parametrize("dept", ["75", "13", "11", "971"])
+def test_department_spans_39mm(dept):
+    digits = build("AB-123-CD", dept)["white"][1:]
+    assert max(p.bounds[2] for p in digits) - min(p.bounds[0] for p in digits) == pytest.approx(39, abs=0.01)
+
+
+def test_inlays_sit_in_cutouts_so_there_are_only_two_layers():
+    logo = dxf(lambda msp, doc: square(msp))
+    layers = build("AB-123-CD", "08", logo=logo)
+    top = [p for parts in list(layers.values())[1:] for p in parts]
+    assert sum(a.intersection(b).area for i, a in enumerate(top) for b in top[i + 1:]) < 0.01
+    # the middle of the "0" and of the "8" stays blue, as separate pieces to place
+    assert len(layers["blue"]) == 2 + 3
 
 
 def test_character_and_dash_sizes():
@@ -62,7 +99,7 @@ def test_bad_or_oversized_registration_is_rejected(reg):
 
 
 def test_kerf_grows_the_part_outline():
-    assert boxes(build("AB-123-CD", "75", kerf=0.2)["backplate"]) == [(520.2, 110.2)]
+    assert boxes(build("AB-123-CD", "75", kerf=0.2)["backplate"]) == [(520.2, 120.2)]
 
 
 def test_dxf_is_millimetres_with_closed_outlines():
@@ -164,7 +201,7 @@ def plate_width(reg):
     return boxes(build(reg, "75")["backplate"])[0][0]
 
 
-@pytest.mark.parametrize("reg, width", [("EK GROUP", 520), ("A" * 9, 539), ("A" * 11, 635)])
+@pytest.mark.parametrize("reg, width", [("EK GROUP", 520), ("A" * 9, 547), ("A" * 11, 643)])
 def test_plate_grows_only_when_the_text_needs_it(reg, width):
     assert plate_width(reg) == width
 
@@ -180,10 +217,10 @@ def test_free_text_is_uppercased_and_centred():
 
 def test_bands_and_department_follow_a_longer_plate():
     layers = build("A" * 11, "75")
-    assert max(p.bounds[2] for p in layers["blue"]) == pytest.approx(635 - 3)
-    assert max(p.bounds[2] for p in layers["black"]) == pytest.approx(635)
-    assert max(p.bounds[2] for p in layers["white"]) < 635 and max(p.bounds[0] for p in layers["white"]) > 580
-    assert min(c.distance(b) for c in build("A" * 11, "75", border=False)["black"] for b in layers["blue"]) >= 5
+    assert max(p.bounds[2] for p in layers["blue"]) == pytest.approx(643 - 11)
+    assert max(p.bounds[2] for p in layers["black"]) == pytest.approx(643)
+    assert max(p.bounds[2] for p in layers["white"]) < 643 and max(p.bounds[0] for p in layers["white"]) > 580
+    assert min(c.distance(b) for c in build("A" * 11, "75", border=False)["black"] for b in build("A" * 11, "75", border=False)["blue"]) >= 5
 
 
 def test_one_stays_narrow_in_the_department():
