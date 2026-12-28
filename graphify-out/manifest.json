@@ -1,0 +1,80 @@
+{
+  "app.py": {
+    "mtime": 1798459327.0274112,
+    "seen": 1798459434.0366228,
+    "ast_hash": "331687b36c093dab1427ae1dd0be4db1",
+    "semantic_hash": ""
+  },
+  "plate.py": {
+    "mtime": 1798459326.1194096,
+    "seen": 1798459434.0366325,
+    "ast_hash": "525c014f948a481cc82615e57916663e",
+    "semantic_hash": ""
+  },
+  "pyproject.toml": {
+    "mtime": 1798459186.1951625,
+    "seen": 1798459434.036638,
+    "ast_hash": "9a5f2cce31e146be681e4b64c8ccf85a",
+    "semantic_hash": ""
+  },
+  "tests/test_app.py": {
+    "mtime": 1798459326.1194096,
+    "seen": 1798459434.0366404,
+    "ast_hash": "12449ea67ca78b263698071bd9e597eb",
+    "semantic_hash": ""
+  },
+  "tests/test_plate.py": {
+    "mtime": 1798459186.1991625,
+    "seen": 1798459434.0366426,
+    "ast_hash": "a5246ccd163126dcb885c93d2e8c0e60",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1798459429.3955848,
+    "seen": 1798459434.0366445,
+    "ast_hash": "c5a0c779b346caba8561cce339e2fcf9",
+    "semantic_hash": ""
+  },
+  "GLOSSARY.md": {
+    "mtime": 1798459429.3835847,
+    "seen": 1798459434.0366464,
+    "ast_hash": "50914857339b4796dec0699c4054bc89",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1798459429.3835847,
+    "seen": 1798459434.036648,
+    "ast_hash": "9c241612fe93276b5473a83f61bc6c9b",
+    "semantic_hash": ""
+  },
+  "docs/adr/0001-geometry-in-python.md": {
+    "mtime": 1798459429.3915849,
+    "seen": 1798459434.0366497,
+    "ast_hash": "0d545d60d33953ed25c34361b659d85e",
+    "semantic_hash": ""
+  },
+  "docs/agents/domain.md": {
+    "mtime": 1798459429.3915849,
+    "seen": 1798459434.0366516,
+    "ast_hash": "96d12ba4055ac000f2d388b085a7726c",
+    "semantic_hash": ""
+  },
+  "docs/agents/issue-tracker.md": {
+    "mtime": 1798459429.3915849,
+    "seen": 1798459434.0366535,
+    "ast_hash": "e6fee384dbb583102d6b50f3bf73194f",
+    "semantic_hash": ""
+  },
+  "docs/agents/triage-labels.md": {
+    "mtime": 1798459429.3955848,
+    "seen": 1798459434.0366557,
+    "ast_hash": "74f512827823ce19c24474b2082fd3c2",
+    "semantic_hash": ""
+  },
+  "static/index.html": {
+    "mtime": 1798459327.0234113,
+    "seen": 1798459434.0366576,
+    "ast_hash": "956219a1b0822d500280d27e596415f5",
+    "semantic_hash": ""
+  }
+}

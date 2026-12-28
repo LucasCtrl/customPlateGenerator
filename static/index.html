@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom plate generator</title>
+<style>
+  :root { --bg:#f3f3f2; --surface:#fff; --bed:#2b2c2e; --text:#1b1c1e; --muted:#62656a; --line:#1b1c1e1a; --accent:#0a3d91; --error:#a3161d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:1120px; margin:0 auto; padding:32px 24px; display:grid; gap:24px; }
+  h1 { font-size:22px; font-weight:600; margin:0; }
+  .bed { background:var(--bed); border-radius:12px; padding:32px; }
+  .bed svg { display:block; width:100%; height:auto; min-height:40px; }
+  .dims { color:#c9cacc; font-size:13px; margin:16px 0 0; text-align:center; }
+  .cols { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:24px; align-items:start; }
+  form, aside { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:24px; }
+  form { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  label { display:grid; gap:4px; color:var(--muted); font-size:13px; align-content:start; }
+  input:not([type=checkbox]), select { width:100%; height:40px; padding:0 12px; font:inherit; font-size:15px; color:var(--text); background:var(--surface); border:1px solid #1b1c1e33; border-radius:8px; }
+  input[type=file] { padding:8px 12px !important; font-size:13px !important; }
+  .wide { grid-column:1 / -1; }
+  .check { display:flex; gap:8px; align-items:center; color:var(--text); font-size:15px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  h2 { font-size:15px; font-weight:600; margin:0 0 8px; }
+  ul { list-style:none; margin:0 0 16px; padding:0; }
+  li { display:flex; gap:8px; align-items:center; height:36px; border-bottom:1px solid var(--line); }
+  li i { width:16px; height:16px; border-radius:4px; border:1px solid #1b1c1e40; }
+  li span:last-child { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; }
+  button { width:100%; height:40px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; font-weight:500; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  #error { color:var(--error); margin:0; }
+  #error:empty { display:none; }
+  .note { color:var(--muted); font-size:13px; margin:16px 0 0; }
+  @media (max-width:760px) { .cols, form { grid-template-columns:1fr; } .bed { padding:12px; } main { padding:16px; } }
+</style>
+<main>
+  <h1>Custom plate generator</h1>
+  <div class="bed">
+    <div id="preview"></div>
+    <p class="dims">520 × 110 mm, stacked sheets as glued</p>
+  </div>
+  <p id="error" role="alert"></p>
+  <div class="cols">
+    <form id="form">
+      <label>Registration <input name="registration" value="AB-123-CD" autocomplete="off" spellcheck="false"></label>
+      <label>Department <input name="department" value="75" maxlength="3" autocomplete="off"></label>
+      <label>Backplate colour
+        <select name="backplate"><option value="white">White</option><option value="yellow">Yellow</option><option value="silver">Silver</option><option value="red">Red</option></select>
+      </label>
+      <label>Kerf in mm (cut width of your laser) <input name="kerf" type="number" min="0" max="0.5" step="0.01" value="0"></label>
+      <label class="wide">Region logo, optional (DXF with closed outlines) <input name="logo" type="file" accept=".dxf"></label>
+      <label class="check wide"><input name="border" type="checkbox" checked> Cut a 2 mm black border</label>
+    </form>
+    <aside>
+      <h2>Sheets to cut</h2>
+      <ul id="sheets"></ul>
+      <button id="download" type="button" disabled>Download DXF files</button>
+      <p class="note">One DXF per colour, in millimetres, with parts in their plate positions. For decoration only: a homemade plate is not approved for road use. Do not laser cut PVC or vinyl.</p>
+    </aside>
+  </div>
+</main>
+<script>
+const form = document.getElementById('form'), button = document.getElementById('download');
+let latest = 0, body = null, logo = '';
+
+async function call(path, data) {
+  const res = await fetch(path, { method: 'POST', body: data });
+  if (!res.ok) throw new Error((await res.json()).error);
+  return res;
+}
+
+async function preview() {
+  const id = ++latest;
+  button.disabled = true;
+  const f = form.elements;
+  const data = JSON.stringify({ registration: f.registration.value, department: f.department.value,
+    backplate: f.backplate.value, kerf: f.kerf.value, border: f.border.checked, logo });
+  try {
+    const out = await (await call('/api/preview', data)).json();
+    if (id !== latest) return;
+    body = data;
+    document.getElementById('preview').innerHTML = out.svg;
+    document.getElementById('sheets').replaceChildren(...Object.entries(out.parts).map(([colour, n]) => {
+      const li = document.createElement('li'), swatch = document.createElement('i'),
+            name = document.createElement('span'), count = document.createElement('span');
+      swatch.style.background = out.fills[colour];
+      name.textContent = colour === 'backplate' ? `Backplate, ${f.backplate.value}` : colour[0].toUpperCase() + colour.slice(1);
+      count.textContent = n === 1 ? '1 part' : `${n} parts`;
+      li.append(swatch, name, count);
+      return li;
+    }));
+    document.getElementById('error').textContent = '';
+    button.disabled = false;
+  } catch (e) {
+    if (id === latest) document.getElementById('error').textContent = e.message;
+  }
+}
+
+form.addEventListener('submit', e => e.preventDefault());
+form.addEventListener('input', async e => {
+  if (e.target.name === 'logo') logo = e.target.files[0] ? await e.target.files[0].text() : '';
+  preview();
+});
+
+button.addEventListener('click', async () => {
+  try {
+    const blob = await (await call('/api/download', body)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `plate-${JSON.parse(body).registration.trim().toUpperCase()}.zip`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) {
+    document.getElementById('error').textContent = e.message;
+  }
+});
+
+preview();
+</script>
+</html>

@@ -1,0 +1,58 @@
+import io
+import json
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from app import Handler
+
+
+@pytest.fixture(scope="module")
+def url():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def post(url, body):
+    data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    return urllib.request.urlopen(urllib.request.Request(url, data))
+
+
+GOOD = {"registration": "AB-123-CD", "department": "75"}
+
+
+def test_page_is_served(url):
+    assert b"<form" in urllib.request.urlopen(url + "/").read()
+
+
+def test_preview_returns_svg_and_cut_list(url):
+    got = json.load(post(url + "/api/preview", GOOD | {"backplate": "yellow"}))
+    assert got["svg"].startswith("<svg")
+    assert got["parts"]["yellow"] == 12 and got["parts"]["blue"] == 2
+
+
+def test_download_is_one_dxf_per_colour(url):
+    z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", GOOD).read()))
+    assert sorted(z.namelist()) == ["AB-123-CD_%s.dxf" % c for c in
+                                    ("backplate", "black", "blue", "white", "yellow")]
+
+
+@pytest.mark.parametrize("body", [{"registration": "nope", "department": "75"}, b"not json", [1],
+                                  GOOD | {"kerf": "abc"}, GOOD | {"kerf": 9}, GOOD | {"registration": 5},
+                                  GOOD | {"backplate": "pink"}, GOOD | {"logo": "garbage"}])
+def test_bad_input_gets_400_with_a_message(url, body):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        post(url + "/api/preview", body)
+    assert e.value.code == 400 and json.load(e.value)["error"]
+
+
+def test_unknown_path_is_404(url):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(url + "/../app.py")
+    assert e.value.code == 404
