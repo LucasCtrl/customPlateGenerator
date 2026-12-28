@@ -19,7 +19,7 @@ def test_backplate_is_520_by_110():
 
 def test_character_and_dash_sizes():
     got = boxes(build("AM-117-CW", "75", border=False)["black"])
-    A, M, dash, one, seven, C, W = (39, 75), (43, 75), (15, 10), (25, 75), (39, 75), (39, 75), (43, 75)
+    A, M, dash, one, seven, C, W = (39, 75), (39, 75), (15, 10), (11, 75), (39, 75), (39, 75), (39, 75)
     assert got == [A, M, dash, one, one, seven, dash, C, W]
 
 
@@ -55,7 +55,7 @@ def test_every_character_is_one_part_of_the_right_height():
         assert len(parts) == 1 and boxes(parts)[0][1] == 75, ch
 
 
-@pytest.mark.parametrize("reg", ["", "AB123CD", "AB-12?-CD", "ABCDEF-123-CD", "AB-1234-CD"])
+@pytest.mark.parametrize("reg", ["", " - ", "AB-12?-CD", "\u00c9K", "AB_CD", "A" * 12, "A" * 5000])
 def test_bad_or_oversized_registration_is_rejected(reg):
     with pytest.raises(ValueError):
         build(reg, "75")
@@ -158,3 +158,33 @@ def test_bad_logo_is_a_value_error(logo):
 def test_huge_circle_logo_is_quick():
     parts = logo_parts(lambda msp, doc: msp.add_circle((0, 0), 1e12))
     assert len(parts[0].exterior.coords) < 1000
+
+
+def plate_width(reg):
+    return boxes(build(reg, "75")["backplate"])[0][0]
+
+
+@pytest.mark.parametrize("reg, width", [("EK GROUP", 520), ("A" * 9, 539), ("A" * 11, 635)])
+def test_plate_grows_only_when_the_text_needs_it(reg, width):
+    assert plate_width(reg) == width
+
+
+def test_free_text_is_uppercased_and_centred():
+    layers = build("  ek   group ", "75", border=False)
+    black = layers["black"]
+    assert len(black) == 7
+    assert min(p.bounds[0] for p in black) + max(p.bounds[2] for p in black) == pytest.approx(520, abs=0.01)
+    k, g = sorted(black, key=lambda p: p.bounds[0])[1:3]
+    assert g.bounds[0] - k.bounds[2] == pytest.approx(30, abs=0.01)
+
+
+def test_bands_and_department_follow_a_longer_plate():
+    layers = build("A" * 11, "75")
+    assert max(p.bounds[2] for p in layers["blue"]) == pytest.approx(635 - 3)
+    assert max(p.bounds[2] for p in layers["black"]) == pytest.approx(635)
+    assert max(p.bounds[2] for p in layers["white"]) < 635 and max(p.bounds[0] for p in layers["white"]) > 580
+    assert min(c.distance(b) for c in build("A" * 11, "75", border=False)["black"] for b in layers["blue"]) >= 5
+
+
+def test_one_stays_narrow_in_the_department():
+    assert boxes(build("AB-123-CD", "13")["white"])[1:] == [(4.23, 32), (15, 32)]

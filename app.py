@@ -63,9 +63,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(e)})
         if self.path == "/api/preview":
             return self._json(200, {"svg": to_svg(layers, fills),
+                                    "width": round(sum(layers["backplate"][0].bounds[::2])),
                                     "parts": {k: len(v) for k, v in layers.items()}, "fills": fills})
         # build() has validated the registration, so it is safe in a file name
-        name = req["registration"].strip().upper().replace(" ", "-")
+        name = "-".join(req["registration"].upper().split())
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for colour, parts in layers.items():

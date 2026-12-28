@@ -1,7 +1,7 @@
 # customPlateGenerator
 
-Web page that turns a registration and department into DXF files for a CO2 laser: a French-style
-520 x 110 mm plate built from stacked colour sheets, fixed with double-sided tape.
+Web page that turns any short text and a department into DXF files for a CO2 laser: a French-style
+110 mm high plate, 520 mm long (up to 650 mm for long text), built from stacked colour sheets, fixed with double-sided tape.
 
     uv run app.py                  # http://127.0.0.1:8000
     uv run app.py --host 0.0.0.0   # reachable from other machines; there is no login
@@ -13,7 +13,7 @@ One DXF per colour (mm, closed polylines), parts in their plate positions.
 
 | File | Parts |
 |---|---|
-| backplate | 520 x 110, 9 mm corners |
+| backplate | 520 to 650 x 110, 9 mm corners |
 | black | characters, dashes, optional 2 mm border |
 | blue | two side bands |
 | yellow | 12 stars |
@@ -31,6 +31,14 @@ whole sheet's parts at once and keep their spacing.
 
 ## Limits
 
-- Car format only (520 x 110).
-- Characters are drawn to the decree's sizes but are not the official typeface.
+- Car format only.
+- Text: A-Z, 0-9, spaces and dashes. AB-123-CD keeps the French positions; anything else is centred.
+
+## Lettering
+
+The UK registration font, traced from Schedule 4 of
+[The Road Vehicles (Display of Registration Marks) Regulations 2001](https://www.legislation.gov.uk/uksi/2001/561/schedule/4),
+condensed to the French 39 x 75 mm character size. "0" and "O" are identical, as are "1" and "I".
+Contains public sector information licensed under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - Logo upload takes ASCII DXF with closed outlines, at most 500 outlines, no detail under 0.5 mm.

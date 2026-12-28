@@ -43,7 +43,7 @@ def test_download_is_one_dxf_per_colour(url):
                                     ("backplate", "black", "blue", "white", "yellow")]
 
 
-@pytest.mark.parametrize("body", [{"registration": "nope", "department": "75"}, b"not json", [1],
+@pytest.mark.parametrize("body", [{"registration": "nope!", "department": "75"}, b"not json", [1],
                                   GOOD | {"kerf": "abc"}, GOOD | {"kerf": 9}, GOOD | {"registration": 5},
                                   GOOD | {"department": "\u0667\u0665"}, b'{"kerf":1' + b"0" * 400 + b"}", b"[" * 100000,
                                   GOOD | {"backplate": "pink"}, GOOD | {"logo": "garbage"}])
@@ -57,3 +57,11 @@ def test_unknown_path_is_404(url):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(url + "/../app.py")
     assert e.value.code == 404
+
+
+def test_longer_plate_reports_its_width_and_names_files_safely(url):
+    body = GOOD | {"registration": " ek  group co "}
+    got = json.load(post(url + "/api/preview", body))
+    assert 520 < got["width"] <= 650 and f'viewBox="-1 -1 {got["width"] + 2} 112"' in got["svg"]
+    z = zipfile.ZipFile(io.BytesIO(post(url + "/api/download", body).read()))
+    assert "EK-GROUP-CO_black.dxf" in z.namelist()
