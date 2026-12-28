@@ -268,7 +268,10 @@ def build(reg, dept, *, two_lines=False, line2="", left=True, right=True,
     plate = _rounded(0, 0, width, height, CORNER)
     if border:
         black.append(plate.difference(_rounded(padding, padding, width - padding, top, BAND_R)))
-    band = _rounded(padding, top - BAND_H, padding + BAND_W + BAND_R, top, BAND_R).intersection(
+    # Rounded box drawn past the band, then cut back, so only the wanted corners stay round:
+    # both outer ones on one line, the top one only on two lines.
+    below = BAND_R if two_lines else 0
+    band = _rounded(padding, top - BAND_H - below, padding + BAND_W + BAND_R, top, BAND_R).intersection(
         box(padding, top - BAND_H, padding + BAND_W, top))
     eu_x, dept_x = padding + BAND_W / 2, width - padding - BAND_W / 2
     bands, inlays = [], {"yellow": [], "white": [], "logo": []}

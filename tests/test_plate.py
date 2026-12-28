@@ -286,3 +286,13 @@ def test_removing_sides_gives_the_text_more_room():
     layers = build("A" * 12, "75", right=False, border=False)
     assert min(c.distance(b) for c in layers["black"] for b in layers["blue"]) >= 5
     assert max(p.bounds[2] for p in layers["black"]) <= plate_width_of(layers) - 11 + 0.01
+
+
+@pytest.mark.parametrize("border, padding", [(True, 11), (False, 6)])
+def test_two_line_bands_are_rounded_at_the_top_outer_corner_only(border, padding):
+    layers = build("AB-123-CD", "75", two_lines=True, border=border)
+    left, right = sorted((p for p in layers["blue"] if p.area > 1000), key=lambda p: p.bounds[0])
+    for band, x in [(left, padding), (right, 300 - padding)]:
+        _, bottom, _, top = band.bounds
+        assert Point(x, bottom).distance(band) < 1e-6
+        assert Point(x, top).distance(band) > 2
